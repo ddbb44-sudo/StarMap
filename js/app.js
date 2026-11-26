@@ -1,5 +1,5 @@
 import { ZONES, fmtDuration, fmtKm, fmtStars, navUrl } from './core.js';
-import { compare, roadTypes, skyAt, LP_YEAR } from './engine.js';
+import { compare, roadTypes, routeLine, skyAt, LP_YEAR } from './engine.js';
 
 const $ = (id) => document.getElementById(id);
 const L = window.L;
@@ -28,7 +28,10 @@ const pinIcon = (text, color) => L.divIcon({
 });
 const ME_COLOR = '#ffd479', DEST_COLOR = '#7aa2ff';
 
-let origin = null, originMarker = null, destLayer = L.layerGroup().addTo(map), destMarkers = [], running = false;
+let origin = null, originMarker = null, destLayer = L.layerGroup().addTo(map), destMarkers = [], routeLines = [], running = false;
+const ROUTE_STYLE = { color: '#7aa2ff', weight: 3, opacity: 0.55 };
+const ROUTE_ACTIVE = { color: '#ffd479', weight: 5, opacity: 0.95 };
+const isPhone = () => window.matchMedia('(max-width: 860px)').matches;
 
 function status(text, isError = false) {
   $('status').textContent = text;
@@ -49,7 +52,7 @@ async function setOrigin(latlng, { pan = false } = {}) {
   if (!originMarker) originMarker = L.marker(origin, { icon: pinIcon('★', ME_COLOR), zIndexOffset: 1000 }).addTo(map);
   else originMarker.setLatLng(origin);
   if (pan) map.setView(origin, Math.max(map.getZoom(), 9));
-  destLayer.clearLayers(); destMarkers = [];
+  destLayer.clearLayers(); destMarkers = []; routeLines = [];
   $('results').hidden = true; $('note').hidden = true;
   $('compare').disabled = running;
   $('here-text').textContent = 'جاري قراءة ظلام السماء…';
@@ -92,7 +95,7 @@ function rowHtml(i, p, isMine, prev) {
     <td class="c-dest"><span class="dest">${num}<span>${name}<span class="sub"><span class="zone-dot" style="background:${p.color}"></span>النطاق ${p.zone}${prev && !prev.empty && prev.zone === p.zone ? '<span class="hint">ليست أظلم من السابقة</span>' : ''}</span></span></span></td>
     <td data-label="النجوم"><span class="stars">${fmtStars(p.stars)}</span></td>
     <td data-label="درب التبانة"><span class="chip mw-${p.milkyWay}">${p.milkyWay}</span></td>
-    <td data-label="القيادة" class="c-drive">${isMine ? '—' : `${fmtDuration(p.duration)}<span class="sub">${fmtKm(p.distance)}</span>`}</td>
+    <td data-label="بالسيارة" class="c-drive">${isMine ? '—' : `${fmtDuration(p.duration)}<span class="sub">${fmtKm(p.distance)} بالطريق</span>`}</td>
     <td data-label="الطريق" class="c-road">${isMine ? '—' : '<span class="road-wait">…</span>'}</td>
     <td class="c-nav">${isMine ? '' : `<a class="btn nav" href="${navUrl(origin, p)}" target="_blank" rel="noopener">ملاحة ↗</a>`}</td>
   </tr>`;
@@ -102,7 +105,7 @@ $('compare').addEventListener('click', async () => {
   if (!origin || running) return;
   running = true;
   $('compare').disabled = true; $('locate').disabled = true;
-  destLayer.clearLayers(); destMarkers = [];
+  destLayer.clearLayers(); destMarkers = []; routeLines = [];
   $('results').hidden = true; $('note').hidden = true;
   status('أبحث عن أظلم نقطة على الطرق حولك…');
   const from = { ...origin };
@@ -124,8 +127,16 @@ $('compare').addEventListener('click', async () => {
     destMarkers[0] = originMarker;
     map.invalidateSize();
     map.fitBounds(L.latLngBounds([from, ...found.map((f) => f.b)]).pad(0.15));
-    status(`فحصت ${r.checked} نقطة على الطرق.`);
+    status(`فحصت ${r.checked} نقطة على الطرق. اضغط أي صف لترى طريقه على الخريطة.`);
     progress(0, 0);
+    if (isPhone()) $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    // Draw the road path to each point, so it is clear the times are by car on roads.
+    for (const f of found) {
+      try {
+        routeLines[f.i] = L.polyline(await routeLine(from, f.b), ROUTE_STYLE).addTo(destLayer).bringToBack();
+      } catch { /* the marker is still there */ }
+    }
 
     // Road surface arrives later (Overpass is slow).
     const roads = await roadTypes(found.map((f) => f.b));
@@ -150,9 +161,12 @@ $('results').querySelector('tbody').addEventListener('click', (e) => {
   const tr = e.target.closest('tr[data-i]');
   const m = tr && destMarkers[+tr.dataset.i];
   if (!m) return;
-  map.flyTo(m.getLatLng(), Math.max(map.getZoom(), 10), { duration: 0.6 });
+  const i = +tr.dataset.i, line = routeLines[i];
+  routeLines.forEach((l) => l?.setStyle(ROUTE_STYLE));
+  if (line) { line.setStyle(ROUTE_ACTIVE).bringToFront(); map.flyToBounds(line.getBounds(), { paddingTopLeft: [30, 120], paddingBottomRight: [30, 30], duration: 0.6 }); }
+  else map.flyTo(m.getLatLng(), Math.max(map.getZoom(), 10), { duration: 0.6 });
   m.openPopup();
-  if (window.matchMedia('(max-width: 860px)').matches) $('map').scrollIntoView({ behavior: 'smooth' });
+  if (isPhone()) $('map').scrollIntoView({ behavior: 'smooth' });
 });
 
 // Restore a place from the link: #lat,lng

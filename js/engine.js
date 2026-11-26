@@ -124,4 +124,12 @@ export async function compare(origin, onProgress = () => {}) {
   };
 }
 
+// Road path from origin to a point, for drawing on the map.
+export async function routeLine(from, to) {
+  const url = `https://router.project-osrm.org/route/v1/driving/${from.lng.toFixed(5)},${from.lat.toFixed(5)};${to.lng.toFixed(5)},${to.lat.toFixed(5)}?overview=simplified&geometries=geojson`;
+  const j = await (await fetch(url, { signal: AbortSignal.timeout(15000) })).json();
+  if (j.code !== 'Ok') throw new Error(`OSRM route: ${j.code}`);
+  return j.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+}
+
 export { bandOf };
