@@ -1,5 +1,6 @@
 import { ZONES, fmtDuration, fmtKm, fmtStars, navUrl } from './core.js';
 import { compare, roadTypes, routeLine, skyAt, LP_YEAR } from './engine.js';
+import * as when from './when.js';
 
 const $ = (id) => document.getElementById(id);
 const L = window.L;
@@ -28,6 +29,7 @@ const pinIcon = (text, color) => L.divIcon({
 });
 const ME_COLOR = '#ffd479', DEST_COLOR = '#7aa2ff';
 
+let tab = 'where';
 let origin = null, originMarker = null, destLayer = L.layerGroup().addTo(map), destMarkers = [], routeLines = [], running = false;
 const ROUTE_STYLE = { color: '#7aa2ff', weight: 3, opacity: 0.55 };
 const ROUTE_ACTIVE = { color: '#ffd479', weight: 5, opacity: 0.95 };
@@ -48,7 +50,8 @@ const skyLine = (s) => `${fmtStars(s.stars)} نجمة · درب التبانة: 
 
 async function setOrigin(latlng, { pan = false } = {}) {
   origin = { lat: +latlng.lat.toFixed(5), lng: +L.Util.wrapNum(latlng.lng, [-180, 180], true).toFixed(5) };
-  history.replaceState(null, '', `#${origin.lat},${origin.lng}`);
+  history.replaceState(null, '', `#${origin.lat},${origin.lng}${tab === 'when' ? '/when' : ''}`);
+  when.setPlace(origin);
   if (!originMarker) originMarker = L.marker(origin, { icon: pinIcon('★', ME_COLOR), zIndexOffset: 1000 }).addTo(map);
   else originMarker.setLatLng(origin);
   if (pan) map.setView(origin, Math.max(map.getZoom(), 9));
@@ -64,7 +67,7 @@ async function setOrigin(latlng, { pan = false } = {}) {
       <span><span class="zone-dot" style="background:${s.color}"></span>النطاق ${s.zone}</span></div>
       <span class="sub">${origin.lat}, ${origin.lng}</span>`;
     originMarker.bindPopup(`<b>مكاني</b><br>${skyLine(s)}`);
-    status('');
+    if (tab === 'where') status('');
   } catch (e) {
     $('here-text').textContent = 'تعذّر تحميل بيانات الأطلس.';
     status(String(e.message || e), true);
@@ -169,6 +172,20 @@ $('results').querySelector('tbody').addEventListener('click', (e) => {
   if (isPhone()) $('map').scrollIntoView({ behavior: 'smooth' });
 });
 
-// Restore a place from the link: #lat,lng
-const m = location.hash.match(/^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+// ---------- Tabs ----------
+function showTab(name) {
+  tab = name;
+  document.querySelectorAll('[data-tab]').forEach((el) => { el.hidden = el.dataset.tab !== name; });
+  document.querySelectorAll('.tab[data-go]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.go === name));
+  document.querySelectorAll('.tab[aria-current]').forEach((b) => b.setAttribute('aria-current', 'page'));
+  if (origin) history.replaceState(null, '', `#${origin.lat},${origin.lng}${name === 'when' ? '/when' : ''}`);
+  if (!running) status('');
+  when.setActive(name === 'when');
+}
+document.querySelectorAll('.tab[data-go]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
+
+// Restore from the link: #lat,lng or #lat,lng/when
+const m = location.hash.match(/^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(\/when)?/);
+if (m?.[3]) tab = 'when';
 if (m) setOrigin({ lat: +m[1], lng: +m[2] }, { pan: true });
+showTab(tab);
