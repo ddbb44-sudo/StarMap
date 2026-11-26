@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="googlebot" content="noindex, nofollow">
+<meta name="theme-color" content="#0b1020">
+<title>خريطة النجوم · أين أذهب؟</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b1020'/><path d='M16 5l2.6 7.4L26 15l-7.4 2.6L16 25l-2.6-7.4L6 15l7.4-2.6z' fill='%23ffd479'/></svg>">
+<style>
+  :root {
+    --bg: #0b1020; --bg-2: #111832; --card: #151d3b; --line: #263159; --text: #e8ecff; --muted: #9aa5d1;
+    --accent: #ffd479; --accent-ink: #1a1400; --blue: #7aa2ff; --good: #5fd39a; --mid: #f3c556; --bad: #f2777a;
+    --radius: 14px; --header-h: 60px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button, a.btn { font: inherit; }
+
+  header { height: var(--header-h); display: flex; align-items: center; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--bg-2); position: sticky; top: 0; z-index: 1000; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; white-space: nowrap; }
+  .brand svg { width: 22px; height: 22px; }
+  .tabs { display: flex; gap: 4px; margin-inline-start: auto; overflow-x: auto; }
+  .tab { border: 0; background: transparent; color: var(--muted); padding: 7px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-size: 14px; }
+  .tab[aria-current="page"] { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .tab:disabled { cursor: default; opacity: .55; }
+  .tab small { font-size: 11px; margin-inline-start: 4px; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(460px, 620px); height: calc(100dvh - var(--header-h)); }
+  .map-wrap { position: relative; min-height: 0; }
+  #map { position: absolute; inset: 0; background: #0e142b; }
+  .panel { overflow-y: auto; padding: 18px; border-inline-end: 1px solid var(--line); background: var(--bg); }
+
+  .legend { position: absolute; z-index: 500; bottom: 22px; left: 10px; background: rgba(11,16,32,.88); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 11px; color: var(--muted); direction: rtl; backdrop-filter: blur(4px); }
+  .legend .bar { display: flex; height: 10px; border-radius: 3px; overflow: hidden; direction: ltr; margin: 4px 0; width: 210px; }
+  .legend .bar span { flex: 1; }
+  .legend .ends { display: flex; justify-content: space-between; direction: ltr; }
+
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  .here { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+  .here .label { color: var(--muted); font-size: 13px; }
+  .here .value { font-size: 15px; margin-top: 4px; }
+  .here .stats { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
+  .here .stats b { font-size: 20px; }
+  .actions { display: flex; gap: 8px; margin-bottom: 12px; }
+  .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 11px 14px; border-radius: 12px; cursor: pointer; font-weight: 600; font-size: 15px; text-decoration: none; }
+  .btn:hover:not(:disabled) { border-color: var(--blue); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .status { min-height: 22px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .status.error { color: var(--bad); }
+  .progress { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 12px; display: none; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: start; color: var(--muted); font-weight: 500; font-size: 12px; padding: 6px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 10px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover td { background: rgba(122,162,255,.06); }
+  tbody tr.mine td { background: rgba(255,212,121,.06); }
+  .sub { display: block; color: var(--muted); font-size: 12px; }
+  .dest { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-weight: 600; }
+  .dest .hint { display: block; color: var(--mid); font-size: 11px; white-space: normal; }
+  .num { width: 24px; height: 24px; flex: none; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--blue); color: #0b1020; }
+  .num.me { background: var(--accent); }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .mw-واضحة { background: rgba(95,211,154,.15); color: var(--good); }
+  .mw-باهتة { background: rgba(243,197,86,.15); color: var(--mid); }
+  .mw-لا { background: rgba(242,119,122,.14); color: var(--bad); }
+  .zone-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-inline-end: 4px; vertical-align: 0; box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
+  .stars { font-weight: 700; font-size: 16px; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
+  .nav { padding: 6px 10px; font-size: 13px; flex: none; white-space: nowrap; }
+  .road-wait { color: var(--muted); }
+  td.c-drive { white-space: nowrap; }
+  td.c-road { white-space: nowrap; }
+  td.c-road .sub { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 12px; }
+  .empty-row { color: var(--muted); }
+
+  footer { padding: 18px 16px 28px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; background: var(--bg-2); }
+  footer h2 { font-size: 13px; color: var(--text); margin: 0 0 6px; }
+  footer ul { margin: 0; padding-inline-start: 18px; }
+  footer a { color: var(--blue); }
+
+  .leaflet-container { font-family: inherit; }
+  .leaflet-popup-content { direction: rtl; text-align: right; font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; font-size: 13px; margin: 10px 12px; }
+  .pin { width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); display: grid; place-items: center; border: 2px solid #0b1020; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+  .pin span { transform: rotate(45deg); font: 700 12px/1 'IBM Plex Sans Arabic', sans-serif; color: #0b1020; }
+
+  @media (max-width: 860px) {
+    :root { --header-h: 56px; }
+    .brand span { display: none; }
+    .layout { display: block; height: auto; }
+    .map-wrap { height: 58vh; height: 58svh; min-height: 320px; }
+    .panel { overflow: visible; border: 0; padding: 16px; }
+    .legend .bar { width: 160px; }
+    table, thead, tbody, tr, td { display: block; }
+    thead { display: none; }
+    tbody tr { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 10px; padding: 10px 12px; background: var(--card); display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+    tbody tr.mine { background: #1c2141; }
+    tbody tr.mine td, tbody tr:hover td { background: transparent; }
+    td { border: 0; padding: 0; }
+    td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 11px; }
+    td.c-dest { grid-column: 1 / -1; }
+    td.c-nav { grid-column: 1 / -1; }
+    td.c-nav .btn { width: 100%; padding: 9px; }
+    td.c-nav:empty { display: none; }
+    td.c-road .sub { max-width: none; white-space: normal; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 7.1L21.5 12l-7.1 2.4L12 21.5l-2.4-7.1L2.5 12l7.1-2.9z" fill="#ffd479"/></svg>
+    <span>خريطة النجوم</span>
+  </div>
+  <nav class="tabs" aria-label="الأقسام">
+    <button class="tab" aria-current="page">أين أذهب؟</button>
+    <button class="tab" disabled title="قريباً">متى؟<small>قريباً</small></button>
+    <button class="tab" disabled title="قريباً">الشمس<small>قريباً</small></button>
+  </nav>
+</header>
+
+<main class="layout">
+  <section class="map-wrap" aria-label="الخريطة">
+    <div id="map" dir="ltr"></div>
+    <div class="legend" aria-hidden="true">
+      <div>ظلام السماء (أطلس 2024)</div>
+      <div class="bar" id="legend-bar"></div>
+      <div class="ends"><span>أظلم</span><span>أسطع</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h1>أين أذهب؟</h1>
+    <p class="lead">حدد مكانك، ثم «قارن». تظهر أظلم نقطة على طريق في كل مدة قيادة.</p>
+
+    <div class="here" id="here">
+      <div class="label">مكاني</div>
+      <div class="value" id="here-text">اضغط على الخريطة، أو استخدم زر «موقعي».</div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="locate" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        موقعي
+      </button>
+      <button class="btn primary" id="compare" type="button" disabled>قارن</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+    <div class="progress" id="progress"><i></i></div>
+
+    <table id="results" hidden>
+      <thead><tr><th>الوجهة</th><th>النجوم</th><th>درب التبانة</th><th>القيادة</th><th>الطريق</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="note" id="note" hidden>
+      النجوم عدد تقريبي في ليلة صافية بلا قمر. وقت القيادة من OSRM بلا زحام.
+      نوع الطريق من OpenStreetMap. مرّر المؤشر عليه لترى مصدره.
+    </p>
+  </section>
+</main>
+
+<footer>
+  <h2>مصادر البيانات</h2>
+  <ul>
+    <li>ظلام السماء: <a href="https://djlorenz.github.io/astronomy/lp/" target="_blank" rel="noopener">Light Pollution Atlas 2024</a> · David J. Lorenz. مبني على صور القمر الصناعي VIIRS من Earth Observation Group، Colorado School of Mines.</li>
+    <li>الخريطة والطرق ونوع السطح: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© مساهمو OpenStreetMap</a> (رخصة ODbL) عبر <a href="https://wiki.openstreetmap.org/wiki/API_v0.6" target="_blank" rel="noopener">OSM API</a>.</li>
+    <li>وقت القيادة والمسافة: <a href="https://project-osrm.org" target="_blank" rel="noopener">OSRM</a> (الخادم العام التجريبي).</li>
+    <li>الملاحة: خرائط Google. المكتبة: <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>.</li>
+    <li>عدد النجوم: تقدير من سطوع السماء إلى أضعف نجم تراه العين، ثم عدّ النجوم الأسطع منه.</li>
+  </ul>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
